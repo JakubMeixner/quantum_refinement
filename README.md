@@ -1,55 +1,110 @@
-# Photonic refinement for PathMNIST
+# Biomedical image classification with quantum refinement
 
-**The hybrid checkpoint improved test accuracy from 79.57% to 80.17% on all 7,180 PathMNIST test images.** With the same hybrid checkpoint held fixed, switching on the simulated photonic residual contributed **2 net correct predictions (+0.028 percentage points)**. The other 41 net corrections were already present with the residual off. [Paired predictions](results/test_predictions.csv) · [Metrics and checkpoint hashes](results/evaluation.json)
+On the full, 7,180-image PathMNIST test split, the hybrid checkpoint classified **5,756 patches correctly**, up from **5,713** for the classical checkpoint (**+0.599 percentage points**). Holding the hybrid checkpoint fixed and enabling its simulated photonic branch produced **two net additional correct predictions**. The original presentation and its two confusion matrices appear below alongside the notebook counts behind them. [Full-split predictions](results/test_predictions.csv) · [Evaluation record](results/evaluation.json) · [Eight-slide presentation](assets/ql-future-2025-team-presentation.pdf)
 
-PER QUANTUM AD ASTRA placed third at QL Future 2025 with the ORCA biomedical image classification challenge. The team was Jakub Meixner, Michał Mazurek, Aleksander Kaczmarek and Mateusz Bała. [Official QL Future results](https://qlfuture.eu/edition2025/)
+Jakub Meixner, Michał Mazurek, Aleksander Kaczmarek and Mateusz Bała placed third at QL Future in April 2025. The presentation credits “Per Quanta ad Astra”. The organizer lists the team as “PER QUANTUM AD ASTRA”. [Official results](https://qlfuture.eu/edition2025/) · [Team notebook linked in the presentation](https://github.com/mmazurekgda/quantum-refinement)
 
-<img src="assets/hackathon-cover.png" alt="QL Future 2025 team presentation cover for Challenge 1, Biomedical Image Classification" width="740">
+## The dataset and task · slide 2
 
-[Download the archived team presentation (PDF)](assets/ql-future-2025-team-presentation.pdf). The slides preserve the 2025 pitch, including a proposed mobile melanoma-screening use case. The experiment below measures nine-class tissue classification on colorectal histology patches. [PathMNIST dataset paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC9852451/)
+Each input is a **28 × 28 RGB patch of colorectal histology**. The classifier assigns it one of nine tissue labels. PathMNIST is the colon pathology dataset in the MedMNIST2D collection. The authors drew the training and validation patches from NCT-CRC-HE-100K and used CRC-VAL-HE-7K, collected at a different clinical center, for testing. The unit counted in the results is one tissue patch. [Yang et al., dataset description and Table 1](https://pmc.ncbi.nlm.nih.gov/articles/PMC9852451/) · [Kather et al., source histology study](https://pmc.ncbi.nlm.nih.gov/articles/PMC6345440/)
 
-## Results on the same test split
+![Slide 2 shows the tissue-patch montage, enlarged histology examples and the position of PathMNIST within MedMNIST.](assets/pathmnist-slide-2.png)
 
-| Checkpoint and inference path | Correct / 7,180 | Accuracy | Weighted F1 | Weighted precision |
+| Training | Validation | Test |
+| ---: | ---: | ---: |
+| 89,996 patches | 10,004 patches | 7,180 patches |
+
+The nine labels are numbered 0–8 in both matrices below. [Official dataset and files](https://zenodo.org/records/10519652) · [Label definitions](https://github.com/MedMNIST/MedMNIST/blob/main/medmnist/info.py)
+
+## Two-stage architecture · slide 4
+
+![The team’s architecture slide shows classical CPU and GPU training, followed by CPU and QPU refinement, alongside its Conv2D and quantum-layer pseudocode.](assets/two-stage-training-slide-4.png)
+
+1. **Classical training.** Five convolutional blocks produce a 128-component feature vector. The classical branch maps those features to 128 scores. The saved forward pass takes the argmax over these scores and bypasses a separately declared nine-output layer. The released code preserves this behavior so the weights can be evaluated as trained. [Model implementation](refinement.py) · [Classical training notebook](pathmnist_refinement.ipynb)
+2. **Photonic refinement.** Two learned angles encode the feature vector for the ORCA PT layer. The input state is `(0, 1, 0)`, with one photon in three modes. The layer returns three mean photon counts from 300 samples. A learned projection and sigmoid map them to 128 values, and the model adds half this residual to the classical scores. Slide 4 sketches a joint update of classical and quantum parameters. In the saved second stage the shared weights are frozen, the residual projections can train, and BatchNorm running statistics can update. [Archived training cells](yo_on_mnist.ipynb) · [Model implementation](refinement.py)
+3. **Execution backend.** The slide labels the second stage “CPU + QPU”. The archived run prints a single-loop simulator configuration, which the full-split audit reproduces. Device-level attribution for these checkpoints would require a matching PT-1 job record. [Saved backend configuration](yo_on_mnist.ipynb) · [ORCA SDK portal](https://sdk.orcacomputing.com/)
+
+## What the confusion matrices show · slide 5
+
+| Classical · 7,180 test patches | Quantum refinement · 2,000 sampled test patches |
+| --- | --- |
+| [![Green, row-normalized classical confusion matrix from slide 5](assets/classical-matrix-slide-5.png)](assets/classical-matrix-slide-5.png) | [![Purple, row-normalized hybrid confusion matrix from slide 5](assets/hybrid-matrix-slide-5.png)](assets/hybrid-matrix-slide-5.png) |
+
+Rows are true tissue classes and columns are predictions. Each cell is a percentage of its row, so a diagonal value measures **recall for that tissue**. Smooth muscle illustrates the effect of the different denominators. Its recall was 347/592 (**58.6%**) in the classical run and 87/167 (**52.1%**) in the hybrid run. For debris the corresponding counts were 270/339 (**79.6%**) and 72/86 (**83.7%**). [Original matrices and reports](yo_on_mnist.ipynb)
+
+<details>
+<summary>All nine diagonal values and their notebook denominators</summary>
+
+| Label | Tissue | Classical correct / support | Recall | Hybrid correct / support | Recall |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 0 | Adipose | 1,105 / 1,338 | 82.6% | 315 / 380 | 82.9% |
+| 1 | Background | 847 / 847 | 100.0% | 264 / 264 | 100.0% |
+| 2 | Debris | 270 / 339 | 79.6% | 72 / 86 | 83.7% |
+| 3 | Lymphocytes | 552 / 634 | 87.1% | 149 / 168 | 88.7% |
+| 4 | Mucus | 792 / 1,035 | 76.5% | 216 / 285 | 75.8% |
+| 5 | Smooth muscle | 347 / 592 | 58.6% | 87 / 167 | 52.1% |
+| 6 | Normal colon mucosa | 518 / 741 | 69.9% | 144 / 200 | 72.0% |
+| 7 | Cancer-associated stroma | 192 / 421 | 45.6% | 56 / 114 | 49.1% |
+| 8 | Colorectal adenocarcinoma epithelium | 1,091 / 1,233 | 88.5% | 303 / 336 | 90.2% |
+
+</details>
+
+Slide 5 estimates **~2–3% accuracy gain** and **~2% precision gain**. It supplies no calculation or averaging rule. The saved metrics associated with the figures give the following arithmetic. [Slide 5 in the presentation](assets/ql-future-2025-team-presentation.pdf#page=5) · [Archived notebook outputs](yo_on_mnist.ipynb)
+
+| Historical metric | Classical | Hybrid | Difference in percentage points |
+| --- | ---: | ---: | ---: |
+| Accuracy | 79.582% | 80.300% | +0.718 |
+| Weighted precision | 81.689% | 81.789% | +0.099 |
+| Weighted F1 | 79.991% | 80.507% | +0.516 |
+
+For accuracy the calculation is `100 × (1,606 / 2,000 − 5,714 / 7,180)`. Expressed relative to the classical score, the differences are +0.902% for accuracy and +0.122% for weighted precision. Neither convention reproduces the slide estimates. The notebook randomly sampled the hybrid test subset and saved no index list or seed for it. [Historical evaluation and sampling cells](yo_on_mnist.ipynb)
+
+### What changed on identical test images
+
+The public checkpoint audit uses the official test archive, evaluates all 7,180 patches in the same order and uses the archived scoring path for both checkpoints. The CPU replay of the classical checkpoint yields one fewer correct prediction than its historical output. [Evaluator](evaluate.py) · [Checkpoint hashes and metrics](results/evaluation.json)
+
+| Inference path | Correct / 7,180 | Accuracy | Weighted precision | Weighted F1 |
 | --- | ---: | ---: | ---: | ---: |
-| Classical checkpoint | 5,713 | 79.568% | 79.976% | 81.676% |
-| Hybrid checkpoint, residual off | 5,754 | 80.139% | 80.457% | 82.029% |
-| Hybrid checkpoint, residual on | **5,756** | **80.167%** | **80.486%** | **82.030%** |
+| Classical checkpoint | 5,713 | 79.568% | 81.676% | 79.976% |
+| Hybrid checkpoint, residual off | 5,754 | 80.139% | 82.029% | 80.457% |
+| Hybrid checkpoint, residual on | **5,756** | **80.167%** | **82.030%** | **80.486%** |
 
-![Paired change from the classical checkpoint. Updated BatchNorm statistics account for 41 net correct predictions. Adding the simulated photonic residual contributes 2 more.](assets/paired-checkpoint-gain.png)
+With the residual off, the hybrid checkpoint corrected 109 errors and introduced 68, a net gain of **41**. The only differences among the shared tensors are BatchNorm running means, variances and counters. In evaluation mode the means and variances affect the scores. With that state held fixed, the residual corrected eight errors and introduced six, giving **+2 / 7,180 = +0.028 percentage points**. Seeds 0, 1 and 2 produced identical labels. The total gain of 43 patches describes these checkpoints. To test the contribution of the photonic operation during training would require a matched classical residual and controlled BatchNorm updates. [Per-patch predictions](results/test_predictions.csv) · [Tensor and error counts](results/evaluation.json)
 
-1. **Use the same images and scoring path.** The evaluation uses the official 28×28 RGB test split in dataset order, the same normalization for both checkpoints, and the archived model’s 128-score output. Accuracy divides correct predictions by 7,180. Weighted F1 and precision weight each class by its test support. [Dataset archive](https://zenodo.org/records/10519652) · [Evaluation code](evaluate.py)
-2. **Isolate the classical state.** With the hybrid residual off, 109 errors were corrected and 68 predictions regressed relative to the classical checkpoint. The checkpoints’ shared trainable tensors match exactly. The only 15 differing shared tensors are the running means, running variances, and batch counters of five BatchNorm layers. In evaluation mode the running means and variances are the active difference. Their net effect is `100 × (109 − 68) / 7,180 = +0.571` percentage points. [Model and loading code](refinement.py) · [Tensor comparison and paired counts](results/evaluation.json)
-3. **Switch on the photonic residual.** With the hybrid checkpoint fixed, eight predictions changed from wrong to right and six changed from right to wrong. The net effect is `100 × (8 − 6) / 7,180 = +0.028` percentage points. Seeds 0, 1 and 2 yielded identical predicted labels in this evaluation. These repeats use one trained checkpoint and one test split. [Per-image predictions](results/test_predictions.csv)
-4. **Check where the average comes from.** The full hybrid checkpoint gained 19 correct predictions on adipose tissue (1,105 → 1,124 of 1,338) and lost 20 on smooth muscle (347 → 327 of 592). The aggregate improvement includes tradeoffs across tissue classes. [Confusion matrices](results/evaluation.json) · [Class definitions](https://github.com/MedMNIST/MedMNIST/blob/main/medmnist/info.py)
+## Models in the presentation’s state-of-the-art table · slide 3
 
-The archived notebook shows 79.58% (5,714 of 7,180) and 80.30% (1,606 of 2,000). The refinement subset was sampled without a saved seed or index list. Those scores describe the historical runs, and the matched evaluation above supplies the before-and-after comparison. The refreshed CPU baseline differs from the saved baseline by one correct prediction. [Archived notebook](yo_on_mnist.ipynb)
+![The original slide 3 table lists ten skin-lesion methods with accuracy, sensitivity and specificity.](assets/skin-lesion-models-slide-3.png)
 
-### Scope of the gain
+The slide places this literature table alongside FotoFinder Moleanalyzer pro, a dermoscopic decision-support product. The matching literature table covers several **skin-lesion datasets**, with different tasks and evaluation protocols. Its highest displayed accuracy is **97.70%** for Transfer + Pretrained, although the slide highlights **97.50%** for AlexNet, VGG16. For a benchmark on the team’s actual task, MedMNIST Table 3 reports **90.7%** accuracy for ResNet-18 and **91.1%** for ResNet-50 on 28 × 28 PathMNIST, averaged over at least three trials. [Bhatt et al., Table 1](https://doi.org/10.1016/j.imed.2022.08.004) · [FotoFinder instructions for use, §3](https://www.fotofinder-systems.com/fileadmin/Documentation/IFU_Moleanalyzer_pro_6.1_20240610_EN.pdf) · [Yang et al., Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC9852451/#Tab3)
 
-The paired test measures the inference effect of adding this learned residual to this checkpoint. Attribution to the photonic operation would require matched retraining with a classical residual and controlled BatchNorm updates. The single-photon input permits a classical calculation of ideal output probabilities from a single column of the passive circuit’s unitary. For benchmark context, the MedMNIST authors report **90.7%** for ResNet-18 at 28×28 on PathMNIST, averaged over at least three trials. Their setup differs from this checkpoint audit. [ORCA PT-1 simulation paper](https://arxiv.org/html/2505.23217v1) · [Hybrid model benchmarking study](https://arxiv.org/html/2403.07059#S6.SS1) · [MedMNIST benchmarks, Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC9852451/#Tab3)
+<details>
+<summary>All ten slide rows, datasets from the review, and checks against the literature</summary>
 
-The team developed the project in the PT-1 hackathon setting. The archived notebook instantiates the SDK’s single-loop simulator with 300 shots and supplies no device configuration. The results in this release come from that simulator. PCSS reported PT-1 runs at the event. A device job record for these checkpoints remains unverified. [Notebook configuration](yo_on_mnist.ipynb) · [ORCA SDK portal](https://sdk.orcacomputing.com/) · [PCSS event report](https://pl.linkedin.com/posts/pcss_nauka_orca-ibm-hackathon-activity-7318648846778077185-N3Pf)
+The percentages reproduce slide 3. The dataset column identifies the corresponding row of Bhatt et al.’s Table 1. A dash represents an unreported value. [Presentation, slide 3](assets/ql-future-2025-team-presentation.pdf#page=3) · [Published comparison table](https://cs.medjournals.cn/article/doi/full/10.1016/j.imed.2022.08.004)
 
-## How the two stages work
+| Method on slide | Dataset in review | Accuracy (%) | Sensitivity (%) | Specificity (%) |
+| --- | --- | ---: | ---: | ---: |
+| DCNN | ISIC 2017 | 95.00 | 97.00 | 96.00 |
+| AlexNet, VGG16 | PH2 | 97.50 | 100.00 | 96.87 |
+| FCN + GoogleNet | ISBI 2016 | 88.92 | 69.33 | 93.75 |
+| Deep RCNN + Fuzzy C | ISBI 2016 | 94.20 | 95.00 | 94.00 |
+| DenseNet + IcNR | ISBI 2017 | 93.40 | 93.00 | — |
+| Optimized CNN | DermIS + DermQuest | 93.00 | 94.00 | 94.00 |
+| Transfer + Pretrained | MED-NODE | 97.70 | 97.30 | 97.40 |
+| Ensemble ResNet+V3 | ISBI 2018 | 89.00 | 86.20 | 79.60 |
+| LDA + CNN | ISBI 2017 | 85.80 | 52.00 | 97.40 |
+| CNN + Reg. | ISIC Archive | 94.49 | 94.30 | 93.60 |
 
-```mermaid
-flowchart LR
-    image["28×28 RGB patch"] --> cnn["CNN → 128 features"]
-    cnn --> classic["Classical projection"]
-    cnn --> compress["128 → 2 angles"]
-    compress --> pt["ORCA PTLayer<br/>3 mean photon counts"]
-    pt --> expand["3 → 128 + sigmoid"]
-    expand --> sum["Classical scores + ½ photonic residual"]
-    classic --> sum
-    sum --> pred["Argmax → tissue label"]
-    classDef classical fill:#dcf1fa,stroke:#2083a0,color:#102a46;
-    classDef photonic fill:#f0e5ff,stroke:#7954b3,color:#302049;
-    class image,cnn,classic,sum,pred classical;
-    class compress,pt,expand photonic;
-```
+- **Optimized CNN.** The slide gives 94.00% sensitivity. Both published comparison tables give 99.40% sensitivity and 94.00% specificity. The original abstract supplies no numerical sensitivity, so 99.40% is attributed to the reviews. [Bhatt et al., Table 1](https://doi.org/10.1016/j.imed.2022.08.004) · [Naeem et al., Table 5](https://ieeexplore.ieee.org/ielx7/6287639/8948470/09113301.pdf) · [Zhang et al.](https://pubmed.ncbi.nlm.nih.gov/31980095/)
+- **CNN + Reg.** The slide gives 94.49% accuracy. Albahar reports 97.49% maximum average accuracy and describes averaging true-positive rates over classes. [Original IEEE paper](https://ieeexplore.ieee.org/ielx7/6287639/8600701/08669763.pdf)
+- **Transfer + Pretrained.** Hosny et al.’s MED-NODE results give 97.70% accuracy, 97.34% sensitivity and 97.34% specificity. The slide and review give 97.30% and 97.40% for the latter two figures. [Original experiment and conclusion](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0217293)
+- **Ensemble ResNet+V3.** Shahin et al. report up to 89.9% validation accuracy on seven lesion types. The slide lists 89.00%. Naeem et al. assign 79.6% to sensitivity and 86.2% to precision, and leave specificity blank. The metric labels on this slide row are therefore disputed. [Authors’ university publication record](https://nu.edu.eg/publications/deep-ensemble-learning-skin-lesion-classification-dermoscopic-images) · [Naeem et al., Table 5](https://ieeexplore.ieee.org/ielx7/6287639/8948470/09113301.pdf)
 
-Stage 1 trains the CNN and classical branch with cross-entropy. Stage 2 loads the shared parameters, freezes their gradients, and trains the residual projections using the ORCA SDK’s variational classifier and SPSA. BatchNorm running statistics can still update in training mode. The original forward pass returns the 128 scores directly and bypasses the separately declared nine-output layer. The release preserves that checkpoint behavior. [Training notebook](pathmnist_refinement.ipynb) · [Model code](refinement.py)
+</details>
+
+Slides 6–7 propose a lightweight phone and desktop application, real-time inference and transient handling of photos. The available evaluation measures tissue-label accuracy and classification errors. Clinical effectiveness, latency on a phone, hardware speedup and deployment privacy remain unverified for this project. [Presentation, slides 6–7](assets/ql-future-2025-team-presentation.pdf#page=6) · [MedMNIST intended use](https://medmnist.com/)
+
+[![Cover of the team’s QL Future presentation, 12–13 April 2025](assets/hackathon-cover.png)](assets/ql-future-2025-team-presentation.pdf)
 
 ## Reproduce
 
@@ -69,4 +124,4 @@ After installing the ORCA SDK, run the paired evaluation.
 python evaluate.py /path/to/pathmnist.npz
 ```
 
-The evaluator writes the confusion matrices, checkpoint hashes, and one row per test image to `runs/evaluation/` by default. The two original weights remain available at [partial_weights.pth](partial_weights.pth) and [quantum_weights.pth](quantum_weights.pth). The batch-normalization and residual findings above can also be verified directly from the published CSV without installing the ORCA SDK.
+The evaluator writes the confusion matrices, checkpoint hashes, and one row per test image to `runs/evaluation/` by default. The two original weights remain available at [partial_weights.pth](partial_weights.pth) and [quantum_weights.pth](quantum_weights.pth). Use the published CSV to recompute the paired error counts without the ORCA SDK. The JSON lists the BatchNorm tensors that differ between checkpoints.
