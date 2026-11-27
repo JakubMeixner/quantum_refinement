@@ -64,9 +64,9 @@ PathMNIST contains **28 × 28 RGB colorectal histology patches**. Each patch bel
 
 ### ORCA Computing
 
-<a href="https://sdk.orcacomputing.com/"><img src="assets/orca-computing.png" width="180" alt="ORCA Computing"></a>
+<a href="https://sdk.orcacomputing.com/"><img src="assets/orca-computing-light.png" width="320" alt="ORCA Computing"></a>
 
-ORCA Computing builds photonic quantum computers that process information using light. Its PT Series SDK connects PyTorch models to simulators and photonic hardware. The team used the SDK’s `PTLayer` to implement the refinement branch. [ORCA PT-1](https://orcacomputing.com/orca-pt-1/) · [Official SDK and logo](https://sdk.orcacomputing.com/) · [Team implementation](yo_on_mnist.ipynb)
+ORCA Computing builds photonic quantum computers that process information using light. Its PT Series SDK connects PyTorch models to simulators and photonic hardware. The team used the SDK’s `PTLayer` to implement the refinement branch. [ORCA PT-1](https://orcacomputing.com/orca-pt-1/) · [Official SDK](https://sdk.orcacomputing.com/) · [Logo from QL Future](https://qlfuture.eu/wp-content/uploads/2024/03/Frame-6873.svg) · [Team implementation](yo_on_mnist.ipynb)
 
 ## Run the notebooks
 
